@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resume matcher</title>
+<style>
+*{box-sizing:border-box}body{margin:5vh auto;padding:0 20px;max-width:700px;color:#17263e;background:#f7f9fc;font:16px/1.55 system-ui}
+h1{letter-spacing:-.04em;margin-bottom:0}p{margin:8px 0 20px;color:#43546d}
+label{display:block;font-weight:600}textarea,input{display:block;width:100%;margin:7px 0 20px;background:white;border:1px solid #a6b4c9;border-radius:7px;padding:12px;font:inherit}
+button{font:inherit;font-weight:600;background:#1549ac;color:white;padding:11px 18px;border:0;border-radius:7px;cursor:pointer}
+button:disabled{opacity:.6}section{border-top:1px solid #bcc9dc;margin:20px 0}#status{color:#922d16}
+</style>
+</head>
+<body>
+<main>
+<h1>Resume matcher</h1>
+<p>Compare your resume with a job description. This local app saves both texts in PostgreSQL until you delete the match.</p>
+<form>
+<label>Resume (PDF, DOCX or TXT · 2 MiB max)
+<input required type="file" name="resume" accept=".pdf,.docx,.txt"></label>
+<label>Job description<textarea name="job" rows="6" required maxlength="20000"></textarea></label>
+<button>Compare resume</button>
+</form>
+<p role="status" id="status"></p>
+<section hidden>
+<h2 id="score"></h2>
+<p>TF-IDF cosine similarity measures overlapping language. It cannot predict hiring decisions.</p>
+<strong>Skills found</strong><p id="matched"></p>
+<strong>Skills to check</strong><p id="missing"></p>
+<p>Only skills in the built-in vocabulary are listed. A missing keyword may reflect different wording.</p>
+<button id="remove">Delete saved match</button>
+</section>
+</main>
+<script>
+const form = document.querySelector('form');
+const result = document.querySelector('section');
+const message = document.getElementById('status');
+const remove = document.getElementById('remove');
+let id;
+form.onsubmit = async event => {
+  event.preventDefault();
+  const submit = form.querySelector('button');
+  submit.disabled = true;
+  result.hidden = true;
+  message.textContent = 'Comparing…';
+  try {
+    const response = await fetch('/api/matches', {method:'POST',body:new FormData(form)});
+    const data = await response.json();
+    if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Check both fields.');
+    id = data.id;
+    document.getElementById('score').textContent = data.similarity + '% text similarity';
+    for (const field of ['matched','missing']) {
+      document.getElementById(field).textContent = data[field].join(', ') || 'None detected';
+    }
+    message.textContent = '';
+    result.hidden = false;
+    result.scrollIntoView({block:'nearest'});
+  } catch (error) {
+    message.textContent = error.message || 'Could not compare documents.';
+  } finally { submit.disabled = false; }
+};
+remove.onclick = async () => {
+  try {
+    const response = await fetch('/api/matches/' + id, {method:'DELETE'});
+    if (!response.ok) throw Error();
+    result.hidden = true;
+    message.textContent = 'Saved match deleted.';
+  } catch { message.textContent = 'Deletion failed. Please retry.'; }
+};
+</script>
+</body>
+</html>
